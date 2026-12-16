@@ -15705,13 +15705,13 @@ class DocumentEditorWindow(tk.Toplevel):
         self._commit_inline_editor(render=False)
         self._checkpoint()
         inserted_page = insert_blank_canvas_page(self.document, self.current_page)
-        self.selected = None
+        self.current_page, self.selected = inserted_page, None
         self.selected_indices.clear()
         self._render()
         self.status.configure(
             text=(
-                f"Page blanche ajoutée en page {inserted_page + 1}. "
-                "Le contenu de la page actuelle est conservé ; utilisez Page suivante pour l’ouvrir."
+                f"Page blanche ajoutée et ouverte : page {inserted_page + 1} sur "
+                f"{self.document.page_count}. Le contenu de la page précédente est conservé."
             )
         )
 

@@ -179,6 +179,34 @@ def test_insert_blank_page_appends_after_imported_pdf_background() -> None:
     assert document.page_count == 4
 
 
+def test_add_blank_page_opens_each_new_page_and_keeps_previous_content() -> None:
+    editor = DocumentEditorWindow.__new__(DocumentEditorWindow)
+    original = PageObject("text", 0, 10, 20, 100, 40, text="Contenu conservé")
+    editor.document = CanvasDocument(objects=[original])
+    editor.current_page = 0
+    editor.selected = 0
+    editor.selected_indices = {0}
+    editor.status = type(
+        "Status", (), {"configure": lambda self, **values: setattr(self, "text", values["text"])}
+    )()
+    editor._commit_inline_editor = lambda **_values: None  # type: ignore[method-assign]
+    editor._checkpoint = lambda: None  # type: ignore[method-assign]
+    rendered_pages: list[int] = []
+    editor._render = lambda: rendered_pages.append(editor.current_page)  # type: ignore[method-assign]
+
+    editor._add_blank_page()
+    editor._add_blank_page()
+
+    assert editor.document.page_count == 3
+    assert editor.current_page == 2
+    assert rendered_pages == [1, 2]
+    assert editor.document.objects == [original]
+    assert original.page == 0
+    assert editor.selected is None
+    assert editor.selected_indices == set()
+    assert editor.status.text.startswith("Page blanche ajoutée et ouverte : page 3 sur 3")
+
+
 def test_document_tabs_keep_independent_documents_and_history() -> None:
     editor = DocumentEditorWindow.__new__(DocumentEditorWindow)
     first = CanvasDocument(objects=[PageObject("text", 0, 1, 2, 3, 4, text="Premier")])
