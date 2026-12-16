@@ -4285,18 +4285,28 @@ class DocumentEditorWindow(tk.Toplevel):
         return self.document.page_width, self.document.page_height
 
     def _render(self) -> None:
+        """Render once and always release the re-entrancy guard.
+
+        A drawing error must never leave page navigation permanently frozen.
+        """
+        if self._rendering:
+            return
+        self._rendering = True
+        try:
+            self._render_document()
+        finally:
+            self._rendering = False
+
+    def _render_document(self) -> None:
         # Tk peut livrer un événement Configure pendant la création d'un grand
         # PhotoImage. Sans garde, un second rendu repartait au milieu du premier
         # et doublait brutalement CPU et mémoire, surtout au-delà de 200 %.
-        if self._rendering:
-            return
         if self._live_render_after_id is not None:
             try:
                 self.after_cancel(self._live_render_after_id)
             except tk.TclError:
                 pass
             self._live_render_after_id = None
-        self._rendering = True
         if self._zoom_render_after_id is not None:
             try:
                 self.after_cancel(self._zoom_render_after_id)
@@ -4492,7 +4502,7 @@ class DocumentEditorWindow(tk.Toplevel):
         page_objects = [
             item
             for item in self.document.objects
-            if item.page == self.current_page or self.current_page in pages_for_object(item)
+            if self.current_page in pages_for_object(item, self.document.page_count)
         ]
         content_right = max(
             [self.page_x + dw + 40]
@@ -4509,7 +4519,6 @@ class DocumentEditorWindow(tk.Toplevel):
         self.zoom_label.configure(text=f"{round(self.zoom * 100)} %")
         self._show_properties()
         self._update_contextual_ribbon()
-        self._rendering = False
 
     def _schedule_live_render(self, delay_ms: int = 33) -> None:
         """Coalesce expensive drag previews to roughly one frame every 33 ms."""

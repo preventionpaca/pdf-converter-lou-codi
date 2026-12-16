@@ -207,6 +207,33 @@ def test_add_blank_page_opens_each_new_page_and_keeps_previous_content() -> None
     assert editor.status.text.startswith("Page blanche ajoutée et ouverte : page 3 sur 3")
 
 
+def test_render_guard_is_released_when_page_rendering_fails() -> None:
+    editor = DocumentEditorWindow.__new__(DocumentEditorWindow)
+    editor._rendering = False
+
+    def fail() -> None:
+        raise RuntimeError("erreur de rendu simulée")
+
+    editor._render_document = fail  # type: ignore[method-assign]
+
+    with pytest.raises(RuntimeError, match="erreur de rendu simulée"):
+        editor._render()
+
+    assert editor._rendering is False
+
+
+def test_empty_page_visibility_check_uses_document_page_count() -> None:
+    first_page = PageObject("image", 0, 10, 20, 100, 80)
+    every_page = PageObject("text", 0, 5, 5, 80, 20, pages="all")
+    document = CanvasDocument(page_count=3, objects=[first_page, every_page])
+
+    assert [
+        item
+        for item in document.objects
+        if 1 in pages_for_object(item, document.page_count)
+    ] == [every_page]
+
+
 def test_document_tabs_keep_independent_documents_and_history() -> None:
     editor = DocumentEditorWindow.__new__(DocumentEditorWindow)
     first = CanvasDocument(objects=[PageObject("text", 0, 1, 2, 3, 4, text="Premier")])
