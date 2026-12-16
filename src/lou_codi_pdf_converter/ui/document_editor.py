@@ -39,6 +39,7 @@ from ..services.canvas_document import (
     CanvasDocument,
     PageObject,
     append_canvas_document,
+    insert_blank_canvas_page,
     export_canvas_pdf,
     flowed_text_context,
     fitted_table_cell_text,
@@ -15703,10 +15704,16 @@ class DocumentEditorWindow(tk.Toplevel):
     def _add_blank_page(self) -> None:
         self._commit_inline_editor(render=False)
         self._checkpoint()
-        self.document.page_count += 1
-        self.current_page, self.selected = self.document.page_count - 1, None
+        inserted_page = insert_blank_canvas_page(self.document, self.current_page)
+        self.selected = None
         self.selected_indices.clear()
         self._render()
+        self.status.configure(
+            text=(
+                f"Page blanche ajoutée en page {inserted_page + 1}. "
+                "Le contenu de la page actuelle est conservé ; utilisez Page suivante pour l’ouvrir."
+            )
+        )
 
     def _set_zoom(self, change: float) -> None:
         self._commit_inline_editor(render=False)

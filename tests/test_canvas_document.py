@@ -17,6 +17,7 @@ from lou_codi_pdf_converter.services.canvas_document import (
     PageObject,
     apply_loucodi_document_icon,
     append_canvas_document,
+    insert_blank_canvas_page,
     export_canvas_pdf,
     flowed_text_context,
     flowed_text_for_object,
@@ -136,6 +137,46 @@ def test_append_canvas_document_remaps_pages_and_relationships() -> None:
     assert first.objects[0].flow_next_id == first.objects[1].object_id
     assert first.objects[1].source_id == first.objects[0].object_id
     assert first.objects[0].group == first.objects[1].group != "g"
+
+
+def test_insert_blank_page_preserves_current_content_and_shifts_following_pages(
+    tmp_path: Path,
+) -> None:
+    first = PageObject("image", 0, 10, 20, 100, 80, image_path="")
+    following = PageObject("text", 1, 15, 25, 120, 40, text="Page suivante")
+    repeated = PageObject(
+        "text", 0, 20, 30, 140, 30, text="Pages ciblées", pages="1-2"
+    )
+    document = CanvasDocument(page_count=2, objects=[first, following, repeated])
+
+    inserted = insert_blank_canvas_page(document, 0)
+
+    assert inserted == 1
+    assert document.page_count == 3
+    assert first.page == 0
+    assert following.page == 2
+    assert repeated.pages == "1,3"
+    assert pages_for_object(first, document.page_count) == [0]
+    assert not any(
+        inserted in pages_for_object(item, document.page_count)
+        for item in document.objects
+    )
+
+    target = tmp_path / "pages.cod"
+    document.save(target)
+    restored = CanvasDocument.load(target)
+    assert restored.page_count == 3
+    assert [item.page for item in restored.objects[:2]] == [0, 2]
+    assert restored.objects[2].pages == "1,3"
+
+
+def test_insert_blank_page_appends_after_imported_pdf_background() -> None:
+    document = CanvasDocument(source_pdf="source.pdf", page_count=3)
+
+    inserted = insert_blank_canvas_page(document, 0)
+
+    assert inserted == 3
+    assert document.page_count == 4
 
 
 def test_document_tabs_keep_independent_documents_and_history() -> None:

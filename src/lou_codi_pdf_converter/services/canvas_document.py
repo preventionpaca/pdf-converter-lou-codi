@@ -328,6 +328,53 @@ def append_canvas_document(target: CanvasDocument, source: CanvasDocument) -> No
     target.page_count += source.page_count
 
 
+def insert_blank_canvas_page(document: CanvasDocument, after_page: int) -> int:
+    """Insert a blank editable page and return its zero-based index.
+
+    Editable documents can genuinely insert the page between two existing
+    pages.  A document backed by an imported PDF cannot currently reorder its
+    immutable background pages, so its blank page is safely appended instead.
+    """
+    if not 0 <= after_page < document.page_count:
+        raise ValueError("La page de référence n’existe pas.")
+    insertion = document.page_count if document.source_pdf else after_page + 1
+    if insertion < document.page_count:
+        for item in document.objects:
+            if item.pages == "all":
+                continue
+            if item.pages:
+                shifted = [
+                    page + 1 if page >= insertion else page
+                    for page in pages_for_object(item, document.page_count)
+                ]
+                item.pages = _format_page_selection(shifted)
+            elif item.page >= insertion:
+                item.page += 1
+    document.page_count += 1
+    return insertion
+
+
+def _format_page_selection(pages: list[int]) -> str:
+    """Format zero-based page indexes using the UI's compact 1,3-5 syntax."""
+    ordered = sorted(set(pages))
+    if not ordered:
+        return ""
+    ranges: list[str] = []
+    start = previous = ordered[0]
+    for page in ordered[1:]:
+        if page == previous + 1:
+            previous = page
+            continue
+        ranges.append(
+            str(start + 1) if start == previous else f"{start + 1}-{previous + 1}"
+        )
+        start = previous = page
+    ranges.append(
+        str(start + 1) if start == previous else f"{start + 1}-{previous + 1}"
+    )
+    return ",".join(ranges)
+
+
 def export_canvas_pdf(document: CanvasDocument, target: Path) -> None:
     source = Path(document.source_pdf) if document.source_pdf else None
     if source and source.is_file():
