@@ -10,6 +10,7 @@ function doGet() {
 function doPost(event) {
   try {
     const payload = JSON.parse((event.postData && event.postData.contents) || '{}');
+    if (payload.action === 'compteur') return LC_json_(LC_recordCounter_(payload));
     LC_authorizeClient_(payload.client_token);
     const handlers = {request_license: LC_requestLicense_, activate: LC_activate_, deactivate: LC_deactivate_, telemetry: LC_recordTelemetry_};
     const handler = handlers[String(payload.action || '')];
@@ -147,3 +148,21 @@ function LC_safe_(value, limit) { return String(value || '').replace(/[\r\n\t]/g
 function LC_createLicenseKey_() { const raw = Utilities.getUuid().replace(/-/g, '').toUpperCase(); return 'LC-' + raw.slice(0, 6) + '-' + raw.slice(6, 12) + '-' + raw.slice(12, 18); }
 function LC_escapeHtml_(value) { return String(value).replace(/[&<>"']/g, function(char) { return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]; }); }
 function LC_json_(value) { return ContentService.createTextOutput(JSON.stringify(value)).setMimeType(ContentService.MimeType.JSON); }
+
+/* Compteur anonyme des pages web publiques (sans jeton : aucune donnée personnelle, aucun contenu).
+ * Seuls un module, un événement et une tranche de taille de la liste fermée ci-dessous sont acceptés ;
+ * au plus 300 événements par heure pour l'ensemble des visiteurs. */
+const LC_COUNTER_EVENTS = Object.freeze({verif_siret: {ouverture: 'open', verification: 'convert'}});
+const LC_COUNTER_SIZES = Object.freeze(['', 'moins de 100', '100 à 999', '1000 à 4999', '5000 et plus']);
+function LC_recordCounter_(payload) {
+  const moduleName = String(payload.module || '');
+  const action = (LC_COUNTER_EVENTS[moduleName] || {})[String(payload.evenement || '')];
+  const size = String(payload.lignes || '');
+  if (!action || LC_COUNTER_SIZES.indexOf(size) === -1) throw new Error('Événement non autorisé.');
+  const cache = CacheService.getScriptCache(), key = 'LC_COMPTEUR_' + Utilities.formatDate(new Date(), 'Europe/Paris', 'yyyyMMddHH');
+  const count = Number(cache.get(key) || 0);
+  if (count >= 300) return {ok: true, recorded: 0};
+  cache.put(key, String(count + 1), 3700);
+  LC_grist_('post', '/tables/' + LC_TABLES.events + '/records', {records: [{fields: {Recu_le: Math.floor(Date.now() / 1000), Heure_evenement: '', Version: 'web', Systeme: 'navigateur', Module: moduleName, Action: action, Resultat: 'ok', Dimensions: JSON.stringify(size ? {format: size} : {})}}]});
+  return {ok: true, recorded: 1};
+}
